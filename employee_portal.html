@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Employee Login Portal - Behavior & Anomaly Check</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f3f6fb;
+      margin: 0;
+      padding: 24px;
+      color: #1e293b;
+    }
+    .container {
+      max-width: 640px;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: 24px;
+      border-radius: 12px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+      gap: 12px;
+    }
+    .top-bar a {
+      text-decoration: none;
+      background: #eef2ff;
+      color: #1d4ed8;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    h1 {
+      font-size: 22px;
+      margin: 0 0 6px 0;
+    }
+    p.sub {
+      margin: 0 0 20px 0;
+      color: #475569;
+      font-size: 14px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    input, select {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    .full {
+      grid-column: 1 / -1;
+    }
+    button {
+      margin-top: 18px;
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      background: #2563eb;
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #1d4ed8;
+    }
+    .result-box {
+      margin-top: 20px;
+      padding: 16px;
+      border-radius: 10px;
+      display: none;
+    }
+    .normal {
+      background: #ecfdf5;
+      border: 1px solid #10b981;
+      color: #065f46;
+    }
+    .anomaly {
+      background: #fef2f2;
+      border: 1px solid #ef4444;
+      color: #991b1b;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="top-bar">
+      <div>
+        <h1>Employee Login Portal</h1>
+        <p class="sub">Live AI Login Behavior Analysis &amp; Anomaly Detection</p>
+      </div>
+      <a href="/">Admin Dashboard</a>
+    </div>
+
+    <form id="empLoginForm">
+      <div class="grid">
+        <div>
+          <label for="user_id">Employee / User ID</label>
+          <input type="text" id="user_id" name="user_id" value="U101" required />
+        </div>
+        <div>
+          <label for="login_hour">Login Hour (0 - 23)</label>
+          <input type="number" id="login_hour" name="login_hour" min="0" max="23" value="10" required />
+        </div>
+        <div>
+          <label for="failed_attempts">Failed Attempts</label>
+          <input type="number" id="failed_attempts" name="failed_attempts" min="0" value="0" required />
+        </div>
+        <div>
+          <label for="location">Location</label>
+          <input type="text" id="location" name="location" value="Chennai" required />
+        </div>
+        <div>
+          <label for="device_type">Device Type</label>
+          <input type="text" id="device_type" name="device_type" value="Laptop" required />
+        </div>
+        <div>
+          <label for="status">Login Status</label>
+          <select id="status" name="status">
+            <option value="Success">Success</option>
+            <option value="Failed">Failed</option>
+          </select>
+        </div>
+      </div>
+      <button type="submit">Submit Employee Login &amp; Analyze</button>
+    </form>
+
+    <div id="resultBox" class="result-box"></div>
+  </div>
+
+  <script>
+    const form = document.getElementById("empLoginForm");
+    const box = document.getElementById("resultBox");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const payload = {
+        user_id: document.getElementById("user_id").value.trim(),
+        login_hour: Number(document.getElementById("login_hour").value),
+        failed_attempts: Number(document.getElementById("failed_attempts").value),
+        location: document.getElementById("location").value.trim(),
+        device_type: document.getElementById("device_type").value.trim(),
+        status: document.getElementById("status").value
+      };
+
+      const res = await fetch("/api/check-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+
+      box.style.display = "block";
+      if (data.prediction === "Anomaly") {
+        box.className = "result-box anomaly";
+        box.innerHTML = "<strong>Status: ANOMALY DETECTED</strong><br/>Reason: " + data.reason;
+      } else {
+        box.className = "result-box normal";
+        box.innerHTML = "<strong>Status: NORMAL LOGIN</strong><br/>Reason: " + data.reason;
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,106 @@
+import pandas as pd
+from sklearn.ensemble import IsolationForest
+
+KNOWN_LOCATIONS = {"Chennai", "Madurai", "Coimbatore", "Bengaluru", "Trichy"}
+KNOWN_DEVICES = {"Laptop", "Mobile", "Tablet"}
+
+
+def clean_login_record(raw: dict) -> dict:
+    user_id = str(raw.get("user_id", "UNKNOWN")).strip().upper() or "UNKNOWN"
+
+    try:
+        hour = int(raw.get("login_hour", 12))
+    except (ValueError, TypeError):
+        hour = 12
+    hour = max(0, min(23, hour))
+
+    try:
+        failed = int(raw.get("failed_attempts", 0))
+    except (ValueError, TypeError):
+        failed = 0
+    failed = max(0, failed)
+
+    location = str(raw.get("location", "Unknown")).strip().title() or "Unknown"
+    device_type = str(raw.get("device_type", "Unknown")).strip().title() or "Unknown"
+    status = str(raw.get("status", "Success")).strip().title()
+    if status not in {"Success", "Failed"}:
+        status = "Success"
+
+    return {
+        "user_id": user_id,
+        "login_hour": hour,
+        "failed_attempts": failed,
+        "location": location,
+        "device_type": device_type,
+        "status": status,
+    }
+
+
+def _to_features(df: pd.DataFrame) -> pd.DataFrame:
+    features = pd.DataFrame()
+    features["login_hour"] = df["login_hour"]
+    features["failed_attempts"] = df["failed_attempts"]
+    features["is_odd_hour"] = df["login_hour"].apply(
+        lambda h: 1 if (h < 6 or h > 22) else 0
+    )
+    features["is_unknown_location"] = df["location"].apply(
+        lambda loc: 0 if loc in KNOWN_LOCATIONS else 1
+    )
+    features["is_unknown_device"] = df["device_type"].apply(
+        lambda dev: 0 if dev in KNOWN_DEVICES else 1
+    )
+    features["is_failed_status"] = df["status"].apply(
+        lambda st: 1 if st == "Failed" else 0
+    )
+    return features
+
+
+def build_training_data() -> pd.DataFrame:
+    rows = []
+    for i in range(120):
+        rows.append(
+            {
+                "user_id": f"U{101 + (i % 3)}",
+                "login_hour": 9 + (i % 12),
+                "failed_attempts": 0 if i % 4 != 0 else 1,
+                "location": ["Chennai", "Madurai", "Coimbatore"][i % 3],
+                "device_type": ["Laptop", "Mobile", "Laptop"][i % 3],
+                "status": "Success",
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+class LoginAnomalyDetector:
+    def __init__(self):
+        self.model = IsolationForest(
+            n_estimators=100, contamination=0.08, random_state=42
+        )
+        train_df = build_training_data()
+        self.model.fit(_to_features(train_df))
+
+    def predict_login(self, raw_record: dict) -> tuple[dict, str, str]:
+        cleaned = clean_login_record(raw_record)
+        df = pd.DataFrame([cleaned])
+        pred = self.model.predict(_to_features(df))[0]
+
+        reasons = []
+        if cleaned["login_hour"] < 6 or cleaned["login_hour"] > 22:
+            reasons.append(f"Odd login hour ({cleaned['login_hour']}:00)")
+        if cleaned["failed_attempts"] >= 3:
+            reasons.append(f"High failed attempts ({cleaned['failed_attempts']})")
+        if cleaned["location"] not in KNOWN_LOCATIONS:
+            reasons.append(f"Unfamiliar location ({cleaned['location']})")
+        if cleaned["device_type"] not in KNOWN_DEVICES:
+            reasons.append(f"Unfamiliar device ({cleaned['device_type']})")
+        if cleaned["status"] == "Failed" and cleaned["failed_attempts"] >= 2:
+            reasons.append("Repeated failed login status")
+
+        if pred == -1 or reasons:
+            risk_label = "Anomaly"
+            reason_text = "; ".join(reasons) if reasons else "Unusual login pattern detected"
+        else:
+            risk_label = "Normal"
+            reason_text = "Matches normal user behavior"
+
+        return cleaned, risk_label, reason_text
